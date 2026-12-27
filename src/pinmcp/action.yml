@@ -1,0 +1,96 @@
+name: "PinMCP Security Gate"
+description: "Deterministic SHA-256 lockfile verification and OWASP MCP03 tool-poisoning scanner for MCP servers."
+author: "Rohan Dhar"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Check mode: 'scan' (OWASP MCP03) or 'verify' (SHA-256 lockfile drift)."
+    required: false
+    default: "scan"
+  server:
+    description: "Logical server name inside mcp.lock.json (required when mode is 'verify')."
+    required: false
+    default: ""
+  lockfile:
+    description: "Path to mcp.lock.json."
+    required: false
+    default: "mcp.lock.json"
+  from-json:
+    description: "Path to a JSON snapshot of MCP tools instead of launching a live STDIO server."
+    required: false
+    default: ""
+  command:
+    description: "Optional MCP STDIO server command to probe (space-separated)."
+    required: false
+    default: ""
+  fail-on:
+    description: "Minimum severity to fail the build in scan mode (LOW, MEDIUM, HIGH, CRITICAL)."
+    required: false
+    default: "HIGH"
+  sarif-file:
+    description: "[Team+] Path to write GitHub Code Scanning SARIF 2.1.0 output."
+    required: false
+    default: ""
+  license-key:
+    description: "Optional PinMCP Team/Company Polar.sh license key."
+    required: false
+    default: ""
+  python-version:
+    description: "Python version used to run PinMCP."
+    required: false
+    default: "3.12"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install PinMCP
+      shell: bash
+      run: python -m pip install --no-cache-dir "${{ github.action_path }}"
+
+    - name: Run PinMCP check
+      shell: bash
+      env:
+        PINMCP_MODE: ${{ inputs.mode }}
+        PINMCP_SERVER: ${{ inputs.server }}
+        PINMCP_LOCKFILE: ${{ inputs.lockfile }}
+        PINMCP_FROM_JSON: ${{ inputs.from-json }}
+        PINMCP_COMMAND: ${{ inputs.command }}
+        PINMCP_FAIL_ON: ${{ inputs.fail-on }}
+        PINMCP_SARIF_FILE: ${{ inputs.sarif-file }}
+        PINMCP_LICENSE_KEY: ${{ inputs.license-key }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [ "$PINMCP_MODE" = "verify" ]; then
+          if [ -z "$PINMCP_SERVER" ]; then
+            echo "::error::Input 'server' is required when mode is 'verify'."
+            exit 2
+          fi
+          args+=("verify" "--server" "$PINMCP_SERVER" "--lockfile" "$PINMCP_LOCKFILE")
+        else
+          args+=("scan" "--fail-on" "$PINMCP_FAIL_ON")
+          if [ -n "$PINMCP_SARIF_FILE" ]; then
+            args+=("--sarif" "$PINMCP_SARIF_FILE" "--artifact-uri" "$PINMCP_LOCKFILE")
+          fi
+        fi
+
+        if [ -n "$PINMCP_FROM_JSON" ]; then
+          args+=("--from-json" "$PINMCP_FROM_JSON")
+        fi
+
+        if [ -n "$PINMCP_COMMAND" ]; then
+          # shellcheck disable=SC2206
+          cmd_parts=($PINMCP_COMMAND)
+          args+=("--" "${cmd_parts[@]}")
+        fi
+
+        pinmcp "${args[@]}"

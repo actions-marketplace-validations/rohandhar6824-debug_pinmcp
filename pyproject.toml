@@ -5,15 +5,45 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pinmcp"
 version = "0.1.0"
-description = "Zero-cloud cryptographic lockfile and deterministic security scanner for Model Context Protocol (MCP) servers."
-readme = "README.md"
+description = "Zero-cloud cryptographic lockfile, OWASP MCP03 scanner, and real-time STDIO firewall for Model Context Protocol (MCP) servers."
+readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
 license = { text = "MIT" }
-keywords = ["mcp", "security", "ai-agents", "lockfile", "prompt-injection", "owasp"]
+authors = [{ name = "Rohan Dhar" }]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "security",
+    "ai-agents",
+    "lockfile",
+    "firewall",
+    "prompt-injection",
+    "owasp",
+    "sarif",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/rohandhar6824-debug/pinmcp"
+Repository = "https://github.com/rohandhar6824-debug/pinmcp"
+Issues = "https://github.com/rohandhar6824-debug/pinmcp/issues"
 
 [project.scripts]
 pinmcp = "pinmcp.cli:main"
