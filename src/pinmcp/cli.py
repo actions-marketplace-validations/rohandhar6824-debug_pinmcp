@@ -15,7 +15,9 @@ from pinmcp.lockfile import (
     save_lockfile,
     verify_server_tools,
 )
+from pinmcp.policy import default_policy_template, load_policy
 from pinmcp.probe import MCPProbeError, probe_stdio_server
+from pinmcp.proxy import ProxyConfig, run_stdio_proxy
 from pinmcp.scanner import SEVERITY_RANK, scan_tools
 
 
@@ -126,10 +128,69 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return 1 if should_fail else 0
 
 
+def _cmd_policy_init(args: argparse.Namespace) -> int:
+    out_path = Path(args.output)
+    if out_path.exists() and not args.force:
+        print(
+            f"[PinMCP] ERROR: {out_path} already exists (use --force to overwrite).",
+            file=sys.stderr,
+        )
+        return 2
+    out_path.write_text(
+        json.dumps(default_policy_template(), indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"[PinMCP] Wrote starter firewall policy -> {out_path}")
+    return 0
+
+
+def _cmd_wrap(args: argparse.Namespace) -> int:
+    # Ensure UTF-8 streams on Windows so Unicode tool metadata never crashes stdio framing
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            reconf(encoding="utf-8", errors="replace")
+
+    locked_tools: dict[str, dict[str, str]] | None = None
+    cmd = _clean_command(args.command)
+
+    if not args.no_lockfile:
+        lock_path = Path(args.lockfile)
+        if not lock_path.exists():
+            print(
+                f"[PinMCP] ERROR: Lockfile not found: {lock_path} "
+                "(run 'pinmcp init' first or pass --no-lockfile).",
+                file=sys.stderr,
+            )
+            return 2
+        lock_data = load_lockfile(lock_path)
+        server_entry = lock_data.get("servers", {}).get(args.server)
+        if not server_entry:
+            print(
+                f"[PinMCP] ERROR: Server '{args.server}' not found in {lock_path}.",
+                file=sys.stderr,
+            )
+            return 2
+        locked_tools = server_entry["tools"]
+        if not cmd:
+            cmd = list(server_entry.get("command", []))
+
+    policy = load_policy(Path(args.policy) if args.policy else None)
+    cfg = ProxyConfig(
+        server_name=args.server,
+        command=cmd,
+        locked_tools=locked_tools,
+        policy=policy,
+        mode=args.mode,
+        scan_on_list=not args.no_scan,
+        block_severity=args.block_severity,
+    )
+    return run_stdio_proxy(cfg)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pinmcp",
-        description="Zero-cloud cryptographic lockfile and deterministic scanner for MCP servers.",
+        description="Zero-cloud cryptographic lockfile and deterministic firewall for MCP servers.",
     )
     parser.add_argument("--version", action="version", version=f"pinmcp {__version__}")
     sub = parser.add_subparsers(dest="subcommand", required=True)
@@ -165,6 +226,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--json", action="store_true", help="Output findings as JSON")
     p_scan.add_argument("command", nargs=argparse.REMAINDER, help="MCP server command after --")
     p_scan.set_defaults(func=_cmd_scan)
+
+    # policy-init
+    p_pol = sub.add_parser("policy-init", help="Create a starter pinmcp.policy.json file")
+    p_pol.add_argument("--output", default="pinmcp.policy.json", help="Output policy path")
+    p_pol.add_argument("--force", action="store_true", help="Overwrite if file exists")
+    p_pol.set_defaults(func=_cmd_policy_init)
+
+    # wrap
+    p_wrap = sub.add_parser(
+        "wrap",
+        help="Run a real-time local STDIO firewall proxy around an MCP server",
+    )
+    p_wrap.add_argument("--server", required=True, help="Logical server name in mcp.lock.json")
+    p_wrap.add_argument("--lockfile", default="mcp.lock.json", help="Path to lockfile")
+    p_wrap.add_argument(
+        "--no-lockfile",
+        action="store_true",
+        help="Run policy + live MCP03 scan without SHA-256 lockfile pinning",
+    )
+    p_wrap.add_argument("--policy", help="Path to pinmcp.policy.json")
+    p_wrap.add_argument(
+        "--mode",
+        choices=("enforce", "audit"),
+        default="enforce",
+        help="enforce blocks violations; audit logs only (default: enforce)",
+    )
+    p_wrap.add_argument(
+        "--block-severity",
+        choices=("LOW", "MEDIUM", "HIGH", "CRITICAL"),
+        default="HIGH",
+        help="Minimum scanner severity to filter from tools/list (default: HIGH)",
+    )
+    p_wrap.add_argument(
+        "--no-scan",
+        action="store_true",
+        help="Disable OWASP MCP03 metadata scan on tools/list",
+    )
+    p_wrap.add_argument("command", nargs=argparse.REMAINDER, help="MCP server command after --")
+    p_wrap.set_defaults(func=_cmd_wrap)
 
     return parser
 
