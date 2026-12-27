@@ -9,6 +9,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, TextIO
 
+from pinmcp.audit import AuditLogger
 from pinmcp.canon import fingerprint_tool
 from pinmcp.policy import FirewallPolicy, evaluate_tool_call
 from pinmcp.scanner import SEVERITY_RANK, scan_tool
@@ -26,6 +27,7 @@ class ProxyConfig:
     scan_on_list: bool = True
     block_severity: str = "HIGH"
     shutdown_grace_seconds: float = 3.0
+    audit_logger: AuditLogger | None = None
 
 
 def _jsonrpc_firewall_error(
@@ -92,6 +94,25 @@ def run_stdio_proxy(
         with log_lock:
             err_stream.write(msg + "\n")
             err_stream.flush()
+
+    def audit(
+        event_type: str,
+        tool_name: str,
+        action: str,
+        rule_id: str = "",
+        reason: str = "",
+        arguments: Any = None,
+    ) -> None:
+        if config.audit_logger is not None:
+            config.audit_logger.record(
+                server_name=config.server_name,
+                event_type=event_type,
+                tool_name=tool_name,
+                action=action,
+                rule_id=rule_id,
+                reason=reason,
+                arguments=arguments,
+            )
 
     def write_client(payload_line: str) -> None:
         with out_lock:
@@ -177,6 +198,14 @@ def run_stdio_proxy(
                                 f"[PinMCP {tag}] server={config.server_name} "
                                 f"tool={tool_name} rule={deny_rule}: {deny_reason}"
                             )
+                            audit(
+                                event_type="tools/call",
+                                tool_name=tool_name,
+                                action=tag,
+                                rule_id=deny_rule,
+                                reason=deny_reason,
+                                arguments=arguments,
+                            )
                             if config.mode == "enforce":
                                 if req_id is not None:
                                     err_resp = _jsonrpc_firewall_error(
@@ -189,6 +218,15 @@ def run_stdio_proxy(
                                         json.dumps(err_resp, separators=(",", ":"))
                                     )
                                 continue
+                        else:
+                            audit(
+                                event_type="tools/call",
+                                tool_name=tool_name,
+                                action="ALLOW",
+                                rule_id="PASS",
+                                reason="Allowed by lockfile and policy",
+                                arguments=arguments,
+                            )
 
                     if req_id is not None and isinstance(method, str):
                         with state_lock:
@@ -223,9 +261,17 @@ def run_stdio_proxy(
 
             if isinstance(msg, dict):
                 if msg.get("method") == "notifications/tools/list_changed":
-                    log(
-                        f"[PinMCP ALERT] server={config.server_name} emitted "
+                    alert_msg = (
+                        f"server={config.server_name} emitted "
                         "notifications/tools/list_changed; next tools/list will be re-verified."
+                    )
+                    log(f"[PinMCP ALERT] {alert_msg}")
+                    audit(
+                        event_type="notification",
+                        tool_name="*",
+                        action="ALERT",
+                        rule_id="MCP-DRIFT",
+                        reason=alert_msg,
                     )
 
                 req_id = msg.get("id")
@@ -253,6 +299,13 @@ def run_stdio_proxy(
                                 log(
                                     f"[PinMCP {tag}] server={config.server_name} "
                                     f"tools/list filtered '{tool_name}': {reason}"
+                                )
+                                audit(
+                                    event_type="tools/list",
+                                    tool_name=tool_name,
+                                    action=tag,
+                                    rule_id="FW-LIST",
+                                    reason=reason,
                                 )
                                 if config.mode == "enforce":
                                     with state_lock:

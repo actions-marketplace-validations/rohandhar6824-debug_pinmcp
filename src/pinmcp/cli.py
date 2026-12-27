@@ -9,6 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from pinmcp import __version__
+from pinmcp.audit import AuditLogger, export_audit_db, verify_audit_db
+from pinmcp.license import (
+    LicenseError,
+    clear_license_cache,
+    require_tier,
+    resolve_license,
+)
 from pinmcp.lockfile import (
     build_server_lock_entry,
     load_lockfile,
@@ -18,6 +25,7 @@ from pinmcp.lockfile import (
 from pinmcp.policy import default_policy_template, load_policy
 from pinmcp.probe import MCPProbeError, probe_stdio_server
 from pinmcp.proxy import ProxyConfig, run_stdio_proxy
+from pinmcp.sarif import findings_to_sarif
 from pinmcp.scanner import SEVERITY_RANK, scan_tools
 
 
@@ -106,9 +114,18 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
+    if args.sarif:
+        require_tier("team", "SARIF 2.1.0 compliance export")
+
     cmd = _clean_command(args.command)
     tools = _load_tools_source(args.from_json, cmd, args.timeout)
     findings = scan_tools(tools)
+
+    if args.sarif:
+        sarif_payload = findings_to_sarif(findings, artifact_uri=args.artifact_uri)
+        sarif_path = Path(args.sarif)
+        sarif_path.write_text(json.dumps(sarif_payload, indent=2) + "\n", encoding="utf-8")
+        print(f"[PinMCP] Wrote SARIF 2.1.0 report ({len(findings)} finding(s)) -> {sarif_path}")
 
     if args.json:
         print(json.dumps([f.to_dict() for f in findings], indent=2))
@@ -144,11 +161,15 @@ def _cmd_policy_init(args: argparse.Namespace) -> int:
 
 
 def _cmd_wrap(args: argparse.Namespace) -> int:
-    # Ensure UTF-8 streams on Windows so Unicode tool metadata never crashes stdio framing
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         reconf = getattr(stream, "reconfigure", None)
         if callable(reconf):
             reconf(encoding="utf-8", errors="replace")
+
+    audit_logger: AuditLogger | None = None
+    if args.audit_db:
+        require_tier("company", "Tamper-evident SQLite audit logging")
+        audit_logger = AuditLogger(Path(args.audit_db))
 
     locked_tools: dict[str, dict[str, str]] | None = None
     cmd = _clean_command(args.command)
@@ -183,8 +204,56 @@ def _cmd_wrap(args: argparse.Namespace) -> int:
         mode=args.mode,
         scan_on_list=not args.no_scan,
         block_severity=args.block_severity,
+        audit_logger=audit_logger,
     )
     return run_stdio_proxy(cfg)
+
+
+def _cmd_license_activate(args: argparse.Namespace) -> int:
+    record = resolve_license(key=args.key, force_online=True)
+    print(
+        f"[PinMCP] License activated: plan={record.tier.upper()} "
+        f"key={record.display_key} status={record.status}"
+    )
+    return 0
+
+
+def _cmd_license_status(args: argparse.Namespace) -> int:
+    record = resolve_license(force_online=args.online)
+    print(
+        f"[PinMCP] Plan: {record.tier.upper()} | Status: {record.status} "
+        f"| Key: {record.display_key} | Validated: {record.validated_at}"
+    )
+    return 0
+
+
+def _cmd_license_clear(_args: argparse.Namespace) -> int:
+    removed = clear_license_cache()
+    if removed:
+        print("[PinMCP] Cleared cached license.")
+    else:
+        print("[PinMCP] No cached license found.")
+    return 0
+
+
+def _cmd_audit_verify(args: argparse.Namespace) -> int:
+    require_tier("company", "Audit ledger verification")
+    ok, _count, message = verify_audit_db(Path(args.db))
+    prefix = "[PinMCP] PASS:" if ok else "[PinMCP] FAIL:"
+    print(f"{prefix} {message}")
+    return 0 if ok else 1
+
+
+def _cmd_audit_export(args: argparse.Namespace) -> int:
+    require_tier("company", "Audit ledger compliance export")
+    content = export_audit_db(Path(args.db), fmt=args.format)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.write_text(content, encoding="utf-8")
+        print(f"[PinMCP] Exported {args.format.upper()} audit log -> {out_path}")
+    else:
+        sys.stdout.write(content)
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -224,6 +293,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum severity that exits with code 1 (default: HIGH)",
     )
     p_scan.add_argument("--json", action="store_true", help="Output findings as JSON")
+    p_scan.add_argument(
+        "--sarif",
+        help="[Team+] Write GitHub Code Scanning SARIF 2.1.0 report to file",
+    )
+    p_scan.add_argument(
+        "--artifact-uri",
+        default="mcp.lock.json",
+        help="Artifact URI referenced in SARIF locations (default: mcp.lock.json)",
+    )
     p_scan.add_argument("command", nargs=argparse.REMAINDER, help="MCP server command after --")
     p_scan.set_defaults(func=_cmd_scan)
 
@@ -263,8 +341,41 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable OWASP MCP03 metadata scan on tools/list",
     )
+    p_wrap.add_argument(
+        "--audit-db",
+        help="[Company] Path to local tamper-evident SQLite audit ledger",
+    )
     p_wrap.add_argument("command", nargs=argparse.REMAINDER, help="MCP server command after --")
     p_wrap.set_defaults(func=_cmd_wrap)
+
+    # license
+    p_lic = sub.add_parser("license", help="Manage Polar.sh Team/Company license keys")
+    lic_sub = p_lic.add_subparsers(dest="license_cmd", required=True)
+
+    p_lic_act = lic_sub.add_parser("activate", help="Validate and cache a Polar license key")
+    p_lic_act.add_argument("key", help="License key issued by Polar.sh")
+    p_lic_act.set_defaults(func=_cmd_license_activate)
+
+    p_lic_stat = lic_sub.add_parser("status", help="Show current license plan and cache state")
+    p_lic_stat.add_argument("--online", action="store_true", help="Force re-validation with Polar")
+    p_lic_stat.set_defaults(func=_cmd_license_status)
+
+    p_lic_clr = lic_sub.add_parser("clear", help="Remove cached local license")
+    p_lic_clr.set_defaults(func=_cmd_license_clear)
+
+    # audit
+    p_aud = sub.add_parser("audit", help="[Company] Verify or export local SQLite audit logs")
+    aud_sub = p_aud.add_subparsers(dest="audit_cmd", required=True)
+
+    p_aud_ver = aud_sub.add_parser("verify", help="Verify SHA-256 hash chain integrity")
+    p_aud_ver.add_argument("--db", required=True, help="Path to SQLite audit database")
+    p_aud_ver.set_defaults(func=_cmd_audit_verify)
+
+    p_aud_exp = aud_sub.add_parser("export", help="Export audit ledger as JSONL or CSV")
+    p_aud_exp.add_argument("--db", required=True, help="Path to SQLite audit database")
+    p_aud_exp.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
+    p_aud_exp.add_argument("--out", help="Write export to file instead of stdout")
+    p_aud_exp.set_defaults(func=_cmd_audit_export)
 
     return parser
 
@@ -274,6 +385,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
+    except LicenseError as exc:
+        print(f"[PinMCP] LICENSE REQUIRED: {exc}", file=sys.stderr)
+        return 3
     except (MCPProbeError, ValueError, FileNotFoundError) as exc:
         print(f"[PinMCP] ERROR: {exc}", file=sys.stderr)
         return 2
