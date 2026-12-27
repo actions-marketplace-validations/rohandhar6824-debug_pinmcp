@@ -17,9 +17,9 @@ from pinmcp import __version__
 POLAR_VALIDATE_URL = "https://api.polar.sh/v1/customer-portal/license-keys/validate"
 
 # Replace these 3 IDs with your Polar.sh identifiers on Day 5 (or set env vars)
-DEFAULT_POLAR_ORG_ID = "REPLACE_WITH_POLAR_ORG_ID"
-DEFAULT_TEAM_BENEFIT_ID = "REPLACE_WITH_TEAM_BENEFIT_ID"
-DEFAULT_COMPANY_BENEFIT_ID = "REPLACE_WITH_COMPANY_BENEFIT_ID"
+DEFAULT_POLAR_ORG_ID = "364d2154-3c5c-4101-a0a9-1f0889862317"
+DEFAULT_TEAM_BENEFIT_ID = "6c19b69d-36d8-4c65-91d9-be7fafeaf37e"
+DEFAULT_COMPANY_BENEFIT_ID = "401eb8d4-e700-4c70-a090-b2cf8ff0459e"
 
 OFFLINE_CACHE_TTL_DAYS = 7
 TIER_RANK = {"free": 0, "team": 1, "company": 2}

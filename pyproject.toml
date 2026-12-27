@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinmcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-cloud cryptographic lockfile, OWASP MCP03 scanner, and real-time STDIO firewall for Model Context Protocol (MCP) servers."
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Rohan Dhar" }]
 keywords = [
     "mcp",
