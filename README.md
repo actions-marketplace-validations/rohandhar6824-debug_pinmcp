@@ -1,4 +1,3 @@
-﻿```markdown
 # PinMCP
 
 **`package-lock.json` + a zero-cloud local firewall for Model Context Protocol (MCP) servers.**
@@ -62,7 +61,3 @@ Published on GitHub Marketplace under **Security** (**PinMCP Security Gate**):
 * PyPI (`0.1.1`): https://pypi.org/project/pinmcp/0.1.1/
 * Repository & releases: https://github.com/rohandhar6824-debug/pinmcp
 * Issues & support: https://github.com/rohandhar6824-debug/pinmcp/issues
-
-```
-
-```
