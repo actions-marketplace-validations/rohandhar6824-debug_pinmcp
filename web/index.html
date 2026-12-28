@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PinMCP — Zero-Cloud Lockfile &amp; Firewall for MCP Servers</title>
+  <meta name="description" content="Deterministic SHA-256 lockfile, OWASP MCP03 tool-poisoning scanner, and real-time local STDIO firewall for Model Context Protocol (MCP) servers." />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+  <main class="mx-auto max-w-4xl px-6 py-16">
+    <p class="text-sm font-mono text-emerald-400">pip install pinmcp · zero runtime dependencies · 100% local</p>
+    <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
+      Stop MCP rug-pulls before they hit production.
+    </h1>
+    <p class="mt-4 text-lg text-slate-300">
+      Cryptographic SHA-256 tool pinning, OWASP MCP03 scanning, and a real-time STDIO firewall proxy for Claude Desktop, Cursor, and GitHub Actions.
+    </p>
+
+    <pre class="mt-8 overflow-x-auto rounded-lg border border-slate-800 bg-slate-900 p-4 text-sm text-emerald-300"><code>pip install pinmcp
+pinmcp init --server filesystem -- npx -y @modelcontextprotocol/server-filesystem ./workspace
+pinmcp verify --server filesystem
+pinmcp wrap --server filesystem -- npx -y @modelcontextprotocol/server-filesystem ./workspace</code></pre>
+
+    <section class="mt-14 grid gap-6 sm:grid-cols-3">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-semibold">Core</h2>
+          <p class="mt-2 text-3xl font-bold">$0</p>
+          <p class="mt-2 text-sm text-slate-400">MIT-licensed SHA-256 lockfile, OWASP MCP03 scanner, and local STDIO firewall proxy.</p>
+        </div>
+        <a href="https://pypi.org/project/pinmcp/" class="mt-6 block rounded-lg border border-slate-700 px-4 py-2 text-center text-sm hover:bg-slate-800">Install on PyPI</a>
+      </div>
+
+      <div class="rounded-xl border border-emerald-500/60 bg-slate-900 p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-semibold">Team</h2>
+          <p class="mt-2 text-3xl font-bold">$29<span class="text-base font-normal text-slate-400">/mo</span></p>
+          <p class="mt-2 text-sm text-slate-400">GitHub Code Scanning SARIF 2.1.0 export (<code class="text-emerald-300">--sarif</code>) + 7-day offline cached license validation for CI/CD.</p>
+        </div>
+        <a href= "https://buy.polar.sh/polar_cl_QrtiE8s8gPTv1vCd82buYRWgOGh0TTn1FG9hQ2Kiw48" class="mt-6 block rounded-lg bg-emerald-500 px-4 py-2 text-center text-sm font-semibold text-slate-950 hover:bg-emerald-400">Buy Team License</a>
+      </div>
+
+      <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-semibold">Company</h2>
+          <p class="mt-2 text-3xl font-bold">$79<span class="text-base font-normal text-slate-400">/mo</span></p>
+          <p class="mt-2 text-sm text-slate-400">Everything in Team + tamper-evident SHA-256 hash-chained SQLite audit ledger (<code class="text-emerald-300">--audit-db</code>) and JSONL/CSV compliance export.</p>
+        </div>
+        <a href="https://buy.polar.sh/polar_cl_Y7tVP8VpnYP6BT0fmjuLEBh9IgV477sDEy4xK4Ssio8" class="mt-6 block rounded-lg border border-slate-700 px-4 py-2 text-center text-sm hover:bg-slate-800">Buy Company License</a>
+      </div>
+    </section>
+
+    <section class="mt-14 rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-300 space-y-2">
+      <h2 class="text-base font-semibold text-slate-100">Zero-Cloud Guarantee &amp; Support</h2>
+      <p>PinMCP runs 100% locally with zero third-party Python dependencies. Tool arguments in audit logs are SHA-256 hashed so raw secrets are never written to disk.</p>
+      <p>Questions, billing help, or refund requests: <a href="mailto:rohandhar6824@gmail.com" class="text-emerald-400 underline">rohandhar6824@gmail.com</a> or <a href="https://github.com/rohandhar6824-debug/pinmcp/issues" class="text-emerald-400 underline">GitHub Issues</a>.</p>
+    </section>
+
+    <footer class="mt-10 border-t border-slate-800 pt-6 text-xs text-slate-500 flex flex-wrap gap-4">
+      <a href="https://github.com/rohandhar6824-debug/pinmcp" class="hover:text-slate-300">GitHub</a>
+      <a href="https://pypi.org/project/pinmcp/" class="hover:text-slate-300">PyPI</a>
+      <a href="https://github.com/rohandhar6824-debug/pinmcp/blob/main/LICENSE" class="hover:text-slate-300">MIT License</a>
+    </footer>
+  </main>
+</body>
+</html>
