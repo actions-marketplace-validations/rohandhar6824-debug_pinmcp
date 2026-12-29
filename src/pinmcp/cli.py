@@ -110,6 +110,15 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             f"      expected: {mut.expected_sha256[:16]}...\n"
             f"      actual:   {mut.actual_sha256[:16]}..."
         )
+        if mut.diff_lines:
+            print("      diff:")
+            for line in mut.diff_lines:
+                print(f"        {line}")
+        else:
+            print(
+                "      diff: (unavailable for legacy lockfile; "
+                "re-run 'pinmcp init' to store snapshots)"
+            )
     return 1
 
 
@@ -171,7 +180,7 @@ def _cmd_wrap(args: argparse.Namespace) -> int:
         require_tier("company", "Tamper-evident SQLite audit logging")
         audit_logger = AuditLogger(Path(args.audit_db))
 
-    locked_tools: dict[str, dict[str, str]] | None = None
+    locked_tools: dict[str, dict[str, Any]] | None = None
     cmd = _clean_command(args.command)
 
     if not args.no_lockfile:
